@@ -17,7 +17,7 @@ function show(label, ...content) {
   if (!panel.open) panel.showModal();
   panel.scrollTop = 0;
 }
-panel.addEventListener("close", () => { cleanup?.(); cleanup = null; panel.replaceChildren(); });
+panel.addEventListener("close", () => { if (panel.open) return; /* 閉じた直後に別の面が開いている */ cleanup?.(); cleanup = null; panel.replaceChildren(); });
 panel.addEventListener("click", (e) => e.target === panel && panel.close());
 
 const allTags = () => [...new Set(store.books().flatMap((b) => b.tags))].sort((a, b) => a.localeCompare(b, "ja"));
