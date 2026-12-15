@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- 通信先を GitHub・国会図書館・openBD だけに限る。GitHub の鍵を端末に置くため -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://ndlsearch.ndl.go.jp https://api.openbd.jp; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>spine</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <aside class="side">
+    <a class="brand" href="#shelf"><img src="icons/icon.svg" alt="" width="30" height="30"><span>spine</span></a>
+    <nav id="nav" aria-label="見かた"></nav>
+    <div id="facets"></div>
+  </aside>
+  <div class="page">
+    <div class="bar">
+      <input id="q" type="search" placeholder="書名・著者・出版社・分類でさがす" aria-label="蔵書をさがす" autocomplete="off">
+      <button id="sync" class="sync" type="button"></button>
+      <button id="add" class="solid" type="button">本を入れる</button>
+    </div>
+    <div id="notice" role="status"></div>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <dialog id="panel"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>このページは JavaScript を使います。</noscript>
+</body>
+</html>
