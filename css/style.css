@@ -263,3 +263,15 @@ ol { padding-left: 1.5em; line-height: 1.8; }
   #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* garden: ownership stays in the original six views; reading records are separate. */
+.garden-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:-8px 0 20px; }
+.garden-bar small, .garden-record .quiet { color:var(--soft); }
+.garden-controls { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 8px; }
+.garden-controls input { min-width:0; flex:1 1 160px; }
+.garden-records { margin-top:14px; }
+.garden-related { border-top:1px solid var(--line); padding-top:16px; margin-top:20px; }
+.garden-record { padding:14px 0; border-bottom:1px solid var(--line); text-align:left; overflow-wrap:anywhere; }
+.garden-record h3 { font:600 17px/1.5 var(--mincho); margin:3px 0; }
+.garden-record .acts { margin-top:9px; flex-wrap:wrap; }
+@media(max-width:760px) { .garden-bar { margin:0 0 16px; } }

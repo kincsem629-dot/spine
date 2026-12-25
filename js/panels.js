@@ -5,6 +5,8 @@ import { byIsbn, byWords, fromNdl, parseIsbns } from "./lookup.js";
 import { scanner } from "./scan.js";
 import { cover } from "./views.js";
 import * as store from "./store.js";
+import { loadGardenIndex } from "./github.js";
+import { validateIndex, relate, noteHref, searchRecords } from "./garden.js";
 
 /* ---- 右から出る面（スマホでは下から） ---- */
 
@@ -47,6 +49,76 @@ const takeOut = (ids, after) => {
   toast(gone.length === 1 ? `「${gone[0].title}」を棚から外しました` : `${gone.length}冊を棚から外しました`, { label: "元に戻す", run: () => store.restore(gone) });
 };
 
+/* ---- gardenの読書記録: 独立した読み取り専用データ ---- */
+let gardenCache = null;
+async function readGarden(force = false) {
+  const cfg = store.config();
+  if (!store.demo && !cfg) return null;
+  const key = store.demo ? "demo" : cfg;
+  if (force || !gardenCache || gardenCache.key !== key || Date.now() - gardenCache.when > 60000) {
+    const cache = {key, when:Date.now()};
+    cache.promise = (store.demo
+      ? fetch("data/garden-index.demo.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("見本を読み込めませんでした。");return r.json();})
+      : loadGardenIndex(cfg)).then(d=>{
+        if (!store.demo && store.config() !== cfg) return null;
+        return d ? validateIndex(d) : null;
+      }).catch(e=>{if(gardenCache===cache)gardenCache=null;throw e;});
+    gardenCache = cache;
+  }
+  return gardenCache.promise;
+}
+function gardenLink(r) {
+  if(store.demo) return h("span",{class:"quiet"},"見本（リンク無効）");
+  const mobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+  const vault = mobile ? "center" : "garden";
+  return h("div",{class:"acts"},h("a",{class:"line-btn",href:noteHref(r,vault)},"Obsidianで開く"),
+    h("a",{class:"text",href:noteHref(r,mobile?"garden":"center")},"別の保管庫名で開く"));
+}
+function gardenCard(r, reason) {
+  const relation = reason ? h("p",{class:"quiet"},reason+"（蔵書は統合しません）") : null;
+  const owned=store.books().flatMap(b=>relate(b,[r]).map(m=>({b,reason:m.reason})));
+  return h("section",{class:"garden-record"},
+    h("p",{class:"quiet"},r.kind==="kindle"?"Kindle読書記録":"読書メモ（媒体・所有未確認）"),
+    h("h3",{},r.title),h("p",{class:"quiet"},r.authors.join("・")),
+    r.kind==="kindle"&&h("p",{class:"quiet"},r.highlightCount==null?"":`ハイライト ${r.highlightCount}件`,r.noteCount==null?"":`　メモ ${r.noteCount}件`),
+    relation,
+    !reason&&owned.length>0&&h("p",{class:"quiet"},"蔵書の関連候補：",owned.map(({b,reason},i)=>h("span",{},i?"／":"",b.title,"（",b.medium==="kindle"?"Kindle":"紙","・",reason,"）"))),
+    gardenLink(r));
+}
+export function openGarden() {
+  const q=h("input",{type:"search",placeholder:"読書記録をさがす","aria-label":"読書記録をさがす"});
+  const results=h("div",{class:"garden-records"});
+  const status=h("p",{class:"lead","aria-live":"polite"},"読み込み中…");
+  const refresh=h("button",{type:"button",class:"line-btn",onclick:()=>load(true)},"再読み込み");
+  let data=null;
+  const draw=()=>{
+    if(!data)return;
+    const rows=searchRecords(data.records,q.value);
+    results.replaceChildren(...(rows.length?rows.map(r=>gardenCard(r)):[h("p",{class:"lead"},"該当する記録がありません。")]));
+  };
+  async function load(force) {
+    refresh.disabled=true;data=null;results.replaceChildren();status.textContent="読み込み中…";
+    try {
+      data=await readGarden(force);
+      status.textContent=data?`読書記録 ${data.records.length}件（Kindle ${data.records.filter(r=>r.kind==="kindle").length}件）。索引の作成日時：${new Date(data.snapshotAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})}`:"gardenの索引はまだ接続されていません。";
+      draw();
+    } catch {status.textContent="読書記録を読み込めませんでした。蔵書は変更されていません。";}
+    finally {refresh.disabled=false;}
+  }
+  q.addEventListener("input",draw);
+  show("gardenの読書記録",h("h2",{},"gardenの読書記録"),h("p",{class:"lead"},"蔵書の冊数には含めません。Kindle全蔵書や読了を表す記録ではありません。"),h("div",{class:"garden-controls"},q,refresh),status,results);
+  load(false);
+}
+function relatedGarden(book) {
+  const box=h("div",{class:"garden-related"},h("h3",{},"gardenの読書記録"),h("p",{class:"quiet"},"確認中…"));
+  readGarden().then(doc=>{
+    if (!doc) {box.replaceChildren(h("h3",{},"gardenの読書記録"),h("p",{class:"quiet"},"索引はまだ接続されていません。"));return;}
+    const related=relate(book,doc.records);
+    box.replaceChildren(h("h3",{},"gardenの読書記録"),...(related.length?related.map(m=>gardenCard(m.record,m.reason)):[h("p",{class:"quiet"},"関連する記録は見つかりませんでした。")]));
+  }).catch(()=>box.replaceChildren(h("h3",{},"gardenの読書記録"),h("p",{class:"quiet"},"読書記録を取得できませんでした。")));
+  return box;
+}
+
 /* ---- 本の詳細 ---- */
 
 export function openBook(id, go) {
@@ -69,6 +141,7 @@ export function openBook(id, go) {
     h("dl", {}, details(b).filter(([, v]) => v).map(([k, v]) => [h("dt", {}, k), h("dd", {}, k === "出版社" ? link("publisher", v) : k === "レーベル" ? link("label", v) : v)]),
       h("dt", {}, "形態"), h("dd", {}, mediumSwitch(b.medium, (medium) => store.patch(id, { medium }))),
       h("dt", {}, "マイ分類"), h("dd", {}, tagPicker((t) => current().tags.includes(t), (t, on) => store.setTag([id], t, on)))),
+    relatedGarden(b),
     h("div", { class: "foot" }, b.isbn && again, h("button", { type: "button", class: "text", onclick: () => takeOut([id], () => panel.close()) }, "棚から外す"))));
 }
 

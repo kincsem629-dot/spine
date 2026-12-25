@@ -1,7 +1,7 @@
 import { $, h } from "./dom.js";
 import { FACETS, GROUPS, SORTS, count, facetLabel, matches, search } from "./book.js";
 import { VIEWS } from "./views.js";
-import { applyTheme, openAdd, openBook, openBulk, openSettings } from "./panels.js";
+import { applyTheme, openAdd, openBook, openBulk, openSettings, openGarden } from "./panels.js";
 import * as store from "./store.js";
 
 const pref = (k, d, ok) => { const v = localStorage.getItem("spine:" + k); return v && ok[v] ? v : d; };
@@ -103,6 +103,7 @@ q.addEventListener("input", () => { state.query = q.value; state.picked = null; 
 addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$("#panel").open) { e.preventDefault(); q.focus(); } });
 $("#add").addEventListener("click", openAdd);
 $("#sync").addEventListener("click", openSettings);
+$("#garden").addEventListener("click", openGarden);
 // 空の棚では「読み込み中」と「空」を出し分けるので、状態だけの変化でも描き直す
 store.onChange((changed) => (changed || !store.books().length ? draw() : drawSync()));
 readUrl();

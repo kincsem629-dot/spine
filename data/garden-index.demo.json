@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "snapshotAt": "2026-12-25T00:00:00+09:00",
+  "records": [
+    {
+      "id": "0123456789abcdef01234567",
+      "title": "こころ",
+      "authors": [
+        "夏目漱石"
+      ],
+      "kind": "kindle",
+      "notePath": "05_Sources/Books/こころ.md",
+      "asin": "B000000001",
+      "highlightCount": 3,
+      "noteCount": 1
+    },
+    {
+      "id": "0123456789abcdef01234568",
+      "title": "読書ノートの見本",
+      "authors": [],
+      "kind": "note",
+      "notePath": "05_Sources/Books/読書ノートの見本.md"
+    }
+  ]
+}

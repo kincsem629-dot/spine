@@ -61,3 +61,13 @@ export const serialize = (books) => (books.length ? `[\n${books.map((b) => JSON.
 
 export const save = (cfg, books, sha, message) =>
   call(cfg, filePath(cfg), { method: "PUT", body: JSON.stringify({ message, content: encode(serialize(books)), sha }) });
+
+/** Read a separate generated metadata index. No writes, no books.json changes. */
+export async function loadGardenIndex(cfg) {
+  let file;
+  try { file = await call(cfg, `${repoPath(cfg)}/contents/garden-index.json`); }
+  catch(e) { if(e.status===404) return null; throw e; }
+  if (!file.content) file = { ...file, content: (await call(cfg,`${repoPath(cfg)}/git/blobs/${file.sha}`)).content };
+  try { return JSON.parse(decode(file.content)); }
+  catch { throw new GitHubError("読書記録の形式が違います。",-1); }
+}
