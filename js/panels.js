@@ -1,5 +1,5 @@
 import { $, h, toast } from "./dom.js";
-import { FACETS, formatName, thicknessMm } from "./book.js";
+import { FACETS, formatName, thicknessMm, ownershipLabel } from "./book.js";
 import { divisionOf, classOf, ndcName } from "./ndc.js";
 import { byIsbn, byWords, fromNdl, parseIsbns } from "./lookup.js";
 import { scanner } from "./scan.js";
@@ -51,7 +51,7 @@ const takeOut = (ids, after) => {
 
 /* ---- gardenの読書記録: 独立した読み取り専用データ ---- */
 let gardenCache = null;
-async function readGarden(force = false) {
+export async function readGarden(force = false) {
   const cfg = store.config();
   if (!store.demo && !cfg) return null;
   const key = store.demo ? "demo" : cfg;
@@ -78,12 +78,15 @@ function gardenCard(r, reason) {
   const relation = reason ? h("p",{class:"quiet"},reason+"（蔵書は統合しません）") : null;
   const owned=store.books().flatMap(b=>relate(b,[r]).map(m=>({b,reason:m.reason})));
   return h("section",{class:"garden-record"},
-    h("p",{class:"quiet"},r.kind==="kindle"?"Kindle読書記録":"読書メモ（媒体・所有未確認）"),
+    h("p",{class:"quiet"},r.kind==="kindle"?"Kindle読書記録（所有・利用権は別管理）":"読書メモ（媒体・所有未確認）"),
     h("h3",{},r.title),h("p",{class:"quiet"},r.authors.join("・")),
     r.kind==="kindle"&&h("p",{class:"quiet"},r.highlightCount==null?"":`ハイライト ${r.highlightCount}件`,r.noteCount==null?"":`　メモ ${r.noteCount}件`),
     relation,
     !reason&&owned.length>0&&h("p",{class:"quiet"},"蔵書の関連候補：",owned.map(({b,reason},i)=>h("span",{},i?"／":"",b.title,"（",b.medium==="kindle"?"Kindle":"紙","・",reason,"）"))),
-    gardenLink(r));
+    gardenLink(r),r.asin&&!owned.some(m=>m.reason==="ASIN一致")&&h("button",{type:"button",class:"line-btn",onclick:()=>{panel.close();dispatchEvent(new CustomEvent("kindle-register",{detail:r}));}},"このKindle版を本棚に登録する"));
+}
+export function openReadingRecord(r) {
+  show(r.title,gardenCard(r));
 }
 export function openGarden() {
   const q=h("input",{type:"search",placeholder:"読書記録をさがす","aria-label":"読書記録をさがす"});
@@ -100,6 +103,7 @@ export function openGarden() {
     refresh.disabled=true;data=null;results.replaceChildren();status.textContent="読み込み中…";
     try {
       data=await readGarden(force);
+      if(force)dispatchEvent(new CustomEvent("garden-reloaded",{detail:data}));
       status.textContent=data?`読書記録 ${data.records.length}件（Kindle ${data.records.filter(r=>r.kind==="kindle").length}件）。索引の作成日時：${new Date(data.snapshotAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})}`:"gardenの索引はまだ接続されていません。";
       draw();
     } catch {status.textContent="読書記録を読み込めませんでした。蔵書は変更されていません。";}
@@ -139,7 +143,11 @@ export function openBook(id, go) {
     cover(b), h("h2", {}, b.title), h("p", { class: "by" }, b.author ? link("author", b.author) : "著者不明"),
     b.draft && h("p", { class: "lead" }, "分類やページ数を国会図書館で調べています。わかり次第ここに入ります。"),
     h("dl", {}, details(b).filter(([, v]) => v).map(([k, v]) => [h("dt", {}, k), h("dd", {}, k === "出版社" ? link("publisher", v) : k === "レーベル" ? link("label", v) : v)]),
-      h("dt", {}, "形態"), h("dd", {}, mediumSwitch(b.medium, (medium) => store.patch(id, { medium }))),
+      h("dt", {}, "形態"), h("dd", {}, b.medium==="kindle" ? ownershipLabel(b) : "紙"),
+      b.asin && [h("dt",{},"ASIN"),h("dd",{},b.asin)],
+      b.source==="amazon" && [h("dt",{},"出典"),h("dd",{},"Amazon取得データ（現在の利用可否は未確認）")],
+      b.source==="manual" && [h("dt",{},"出典"),h("dd",{},"本人が登録")],
+      b.indexAgreement===false && [h("dt",{},"確認事項"),h("dd",{},"利用権と蔵書索引の状態が不一致")],
       h("dt", {}, "マイ分類"), h("dd", {}, tagPicker((t) => current().tags.includes(t), (t, on) => store.setTag([id], t, on)))),
     relatedGarden(b),
     h("div", { class: "foot" }, b.isbn && again, h("button", { type: "button", class: "text", onclick: () => takeOut([id], () => panel.close()) }, "棚から外す"))));
@@ -151,8 +159,6 @@ export function openBulk(ids, done) {
   const picked = () => store.books().filter((b) => ids.includes(b.id));
   show("まとめて直す", h("h2", {}, `${ids.length}冊をまとめて直す`),
     h("h3", {}, "マイ分類"), tagPicker((t) => picked().every((b) => b.tags.includes(t)), (t, on) => store.setTag(ids, t, on)),
-    h("h3", {}, "形態"), h("div", { class: "acts" }, [["paper", "紙にする"], ["kindle", "Kindleにする"]].map(([medium, t]) =>
-      h("button", { type: "button", class: "line-btn", onclick: () => { ids.forEach((id) => store.patch(id, { medium })); toast(`${ids.length}冊を${t.replace("する", "しました")}`); } }, t))),
     h("div", { class: "foot" }, h("button", { type: "button", class: "text", onclick: () => takeOut(ids, () => { panel.close(); done(); }) }, `${ids.length}冊を棚から外す`)));
 }
 
@@ -227,7 +233,7 @@ export function openAdd() {
 
   show("本を入れる", h("h2", {}, "本を入れる"),
     h("form", { class: "add-form", onsubmit: (e) => { e.preventDefault(); submit(); } }, input,
-      h("div", { class: "acts" }, h("button", { class: "solid" }, "調べる"), navigator.mediaDevices && camBtn, mediumSwitch(medium, (m) => (medium = m)))),
+      h("div", { class: "acts" }, h("button", { class: "solid" }, "調べる"), navigator.mediaDevices && camBtn, h("button",{type:"button",class:"line-btn",onclick:()=>{panel.close();dispatchEvent(new CustomEvent("kindle-register"));}},"Kindle本を入れる"))),
     h("p", { class: "lead" }, "ISBN は何冊分でもまとめて貼れます。ISBN のない古い本は、書名と著者でさがせます。"), camBox, results);
   cleanup = () => { alive = false; cam?.stop(); };
   if (!matchMedia("(pointer: coarse)").matches) input.focus();
@@ -244,8 +250,8 @@ const today = () => new Date().toLocaleDateString("sv-SE");
 function csv(books) {
   // 先頭が = などの値は、表計算ソフトで式として動かないよう ' をつける
   const cell = (v) => `"${String(v ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-  const rows = books.map((b) => [b.title, b.author, b.publisher, b.label, b.year, b.pages, b.ndc, FACETS.medium.label(b.medium), b.tags.join("・"), b.isbn, b.addedAt.slice(0, 10)]);
-  return "﻿" + [["書名", "著者", "出版社", "レーベル", "刊行年", "ページ", "分類番号", "形態", "マイ分類", "ISBN", "入れた日"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+  const rows = books.map((b) => [b.title, b.author, b.publisher, b.label, b.year, b.pages, b.ndc, FACETS.medium.label(b.medium), b.tags.join("・"), b.isbn, b.addedAt.slice(0, 10),b.asin,b.ownership,b.source]);
+  return "﻿" + [["書名", "著者", "出版社", "レーベル", "刊行年", "ページ", "分類番号", "形態", "マイ分類", "ISBN", "入れた日","ASIN","利用区分","出典"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
 }
 
 export function openSettings() {

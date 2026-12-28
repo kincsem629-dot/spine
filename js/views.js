@@ -1,6 +1,6 @@
 import { h } from "./dom.js";
 import { CLASSES, classOf, divisionOf, ndcName } from "./ndc.js";
-import { FACETS, arrange, bookColor, classColor, count, facetLabel, formatName, heightMm, inkOn, thicknessMm } from "./book.js";
+import { FACETS, arrange, bookColor, classColor, count, facetLabel, formatName, heightMm, inkOn, thicknessMm, ownershipLabel } from "./book.js";
 
 /*
  * 見かた。それぞれ (books, ctx) を受け取って要素を返す。
@@ -10,7 +10,7 @@ import { FACETS, arrange, bookColor, classColor, count, facetLabel, formatName, 
 const paint = (b) => { const c = bookColor(b); return { "--c": c, "--t": inkOn(c) }; };
 const name = (b) => [b.title, b.author].filter(Boolean).join(" / ");
 const pages = (list) => list.reduce((s, b) => s + (b.pages ?? 0), 0);
-const heading = (title, list, extra) => h("div", { class: "head" }, h("h2", {}, title || "すべての本"), h("small", {}, `${list.length}冊`, extra));
+const heading = (title, list, extra) => h("div", { class: "head" }, h("h2", {}, title || "すべての本"), h("small", {}, `${list.length}件`, extra));
 
 export function cover(b, tag = "span", props = {}) {
   return h(tag, { class: "cover", style: paint(b), ...props }, h("b", {}, b.title), h("span", {}, b.author));
@@ -22,27 +22,28 @@ function spine(b, ctx) {
   const mm = heightMm(b), px = thicknessMm(b) * 1.5;
   const size = Math.max(8, Math.min(14, px * 0.54, (mm * 0.62) / Math.max(b.title.length, 1)));
   return h("button", {
-    type: "button", class: `spine${px < 21 ? " thin" : ""}`, "data-id": b.id, "aria-label": name(b), title: name(b),
+    type: "button", class: `spine${px < 21 ? " thin" : ""} kind-${b.medium} ownership-${b.ownership}${(b.relatedIds?.length || b.notePath) ? " has-related" : ""}`, "data-id": b.id, "aria-label": name(b), title: name(b),
     style: { ...paint(b), "--h": mm, "--w": px.toFixed(1), "--fs": `${size.toFixed(1)}px` }, onclick: () => ctx.open(b),
-  }, h("b", {}, b.title), h("span", {}, b.author), b.medium === "kindle" && h("i", { title: "Kindle" }));
+  }, h("b", {}, b.title), h("span", {}, b.author), b.medium !== "paper" && h("i", { title: ownershipLabel(b) }), (b.relatedIds?.length > 0 || b.notePath) && h("em",{class:"link-dot", title:b.notePath?"読書ノートあり":"関連候補あり"}));
 }
 
 export function shelf(books, ctx) {
   return h("div", { class: "cases" }, arrange(books, ctx.state.group, ctx.state.sort).map((c) =>
-    h("section", { class: "case" }, heading(c.name, c.books, pages(c.books) ? `　${pages(c.books).toLocaleString()}ページ` : ""),
+    h("section", { class: "case" }, heading(c.name, c.books, pages(c.books) ? `　${pages(c.books).toLocaleString()}ページ（既知分）` : ""),
       h("div", { class: "row" }, c.books.map((b) => spine(b, ctx))))));
 }
 
 /* ---- 目録: 文字の一覧。まとめて分類をつけるのもここ ---- */
 
 export function list(books, ctx) {
-  const { picked } = ctx.state;
+  const editable = books.filter(b => !b.record);
+  const picked = editable.length ? ctx.state.picked : null;
   const tools = h("div", { class: "tools" });
   const refresh = () => {
     const n = picked?.size ?? 0;
     tools.replaceChildren(...(picked
       ? [h("span", {}, `${n}冊を選択中`),
-         h("button", { type: "button", onclick: () => { const on = n < books.length; picked.clear(); if (on) books.forEach((b) => picked.add(b.id)); ctx.set({}); } }, n < books.length ? "すべて選ぶ" : "選択を外す"),
+         h("button", { type: "button", onclick: () => { const on = n < editable.length; picked.clear(); if (on) editable.forEach((b) => picked.add(b.id)); ctx.set({}); } }, n < editable.length ? "すべて選ぶ" : "選択を外す"),
          h("button", { type: "button", disabled: !n, onclick: () => ctx.bulk([...picked]) }, "まとめて直す"),
          h("button", { type: "button", onclick: () => ctx.set({ picked: null }) }, "やめる")]
       : [h("button", { type: "button", onclick: () => ctx.set({ picked: new Set() }) }, "まとめて選ぶ")]));
@@ -52,17 +53,17 @@ export function list(books, ctx) {
     const div = divisionOf(b) ?? classOf(b);
     const cells = [
       h("i", { class: "chip", style: { "--c": classColor(classOf(b)) } }),
-      h("span", { class: "l-title" }, b.title), h("span", { class: "l-author" }, b.author || "—"),
+      h("span", { class: "l-title" }, b.title, b.notePath && h("small",{class:"inline-related"},"ノート")), h("span", { class: "l-author" }, b.author || "—"),
       h("span", { class: "l-label" }, b.label || b.publisher || "—"), h("span", { class: "l-ndc" }, div ? ndcName(div) : "—"),
       h("span", { class: "l-year" }, b.year ?? "—"), h("span", { class: "l-pages" }, b.pages ? `${b.pages}p` : "—"),
-      h("span", { class: "l-medium" }, b.medium === "kindle" ? "Kindle" : "紙"),
+      h("span", { class: "l-medium" }, ({paper:"紙",purchase:"Kindle",prime:"Prime",subscription:"Unlimited",record:"記録",unknown:"区分不明"})[b.ownership]),
     ];
-    if (!picked) return h("li", {}, h("button", { type: "button", class: "line", onclick: () => ctx.open(b) }, cells));
+    if (!picked || b.record) return h("li", {}, h("button", { type: "button", class: "line", onclick: () => ctx.open(b) }, cells));
     const box = h("input", { type: "checkbox", checked: picked.has(b.id), "aria-label": b.title, onchange: () => { box.checked ? picked.add(b.id) : picked.delete(b.id); refresh(); } });
     cells[0] = box;
     return h("li", {}, h("label", { class: "line" }, cells));
   };
-  return h("div", {}, tools, arrange(books, ctx.state.group, ctx.state.sort).map((c) =>
+  return h("div", {}, editable.length > 0 && tools, arrange(books, ctx.state.group, ctx.state.sort).map((c) =>
     h("section", { class: "block" }, heading(c.name, c.books), h("ul", { class: "lines" }, c.books.map(row)))));
 }
 
@@ -103,22 +104,24 @@ export function map(books, ctx) {
     h("div", { class: "map" }, CLASSES.map((cls, i) => h("div", { class: "map-row", style: { "--c": classColor(i) } },
       h("button", { type: "button", class: "map-head", disabled: !n.get(String(i)), onclick: () => go(String(i)) }, h("span", {}, cls), h("small", {}, n.get(String(i)) ?? 0)),
       Array.from({ length: 10 }, (_, j) => {
-        const code = `${i}${j}`, c = n.get(code) ?? 0, label = `${ndcName(code)} ${c}冊`;
+        const code = `${i}${j}`, c = n.get(code) ?? 0, label = `${ndcName(code)} ${c}件`;
         return h("button", { type: "button", class: `cell s${step(c)}`, disabled: !c, title: label, "aria-label": label, onclick: () => go(code) },
           h("span", {}, ndcName(code)), c > 0 && h("b", {}, c));
       })))),
     h("div", { class: "map-foot" },
-      h("div", { class: "legend" }, ["0冊", "1冊", "2〜3冊", "4〜7冊", "8冊以上"].map((t, i) => h("span", {}, h("i", { class: `cell s${i}` }), t))),
-      n.get("none") && h("button", { type: "button", class: "text", onclick: () => go("none") }, `分類なし ${n.get("none")}冊`)));
+      h("div", { class: "legend" }, ["0件", "1件", "2〜3件", "4〜7件", "8件以上"].map((t, i) => h("span", {}, h("i", { class: `cell s${i}` }), t))),
+      n.get("none") && h("button", { type: "button", class: "text", onclick: () => go("none") }, `分類なし ${n.get("none")}件`)));
 }
 
 /* ---- 内訳: 何が多いか ---- */
 
 export function breakdown(books, ctx) {
-  const kindle = books.filter((b) => b.medium === "kindle").length;
-  const paper = books.filter((b) => b.medium !== "kindle");
+  const kindle = books.filter(b=>b.ownership==="purchase").length;
+  const prime=books.filter(b=>b.ownership==="prime"||b.ownership==="subscription").length;
+  const paper = books.filter((b) => b.medium === "paper");
+  const notes = books.filter(b=>b.ownership==="record").length;
   const width = paper.reduce((s, b) => s + thicknessMm(b), 0) / 1000;
-  const thickest = [...books].sort((a, b) => (b.pages ?? 0) - (a.pages ?? 0))[0];
+  const thickest = [...paper].sort((a, b) => (b.pages ?? 0) - (a.pages ?? 0))[0];
   const dated = books.filter((b) => b.year).sort((a, b) => a.year - b.year);
   const fact = (value, unit, note, b) => h(b ? "button" : "div", { class: "fact", type: b && "button", onclick: b && (() => ctx.open(b)) }, h("b", {}, value, h("small", {}, unit)), h("span", {}, note));
   const bars = (key) => {
@@ -133,15 +136,15 @@ export function breakdown(books, ctx) {
   };
   return h("div", {},
     h("div", { class: "facts" },
-      fact(books.length, "冊", kindle ? `紙 ${paper.length}冊、Kindle ${kindle}冊` : "すべて紙の本"),
-      fact(pages(books).toLocaleString(), "ページ", "ページ数の合計"),
-      fact(width.toFixed(1), "m", "紙の本を並べた幅"),
+      fact(books.length, "件", `紙 ${paper.length}冊、Kindle購入権 ${kindle}冊、利用権 ${prime}冊、記録のみ ${notes}件`),
+      fact(pages(books).toLocaleString(), "ページ", `ページ数が確認できる ${books.filter(b=>b.pages).length}件の合計`),
+      paper.length > 0 && fact(width.toFixed(1), "m", "紙の本の推定表示幅（仮の寸法を含む）"),
       thickest?.pages && fact(thickest.pages, "ページ", `いちばん厚い本「${thickest.title}」`, thickest),
       dated.length > 0 && fact(dated[0].year, "年", `いちばん古い版「${dated[0].title}」`, dated[0])),
-    h("div", { class: "bar-grid" }, ["ndc", "author", "label", "publisher", "tag"].map(bars)));
+    h("div", { class: "bar-grid" }, ["ndc", "genre", "author", "label", "publisher", "tag"].map(bars)));
 }
 
-/* ---- 散策: 1冊から、つながりのある本へ渡り歩く ---- */
+/* ---- 散策: 1件から、つながりのある本へ渡り歩く ---- */
 
 export function walk(books, ctx) {
   const now = books.find((b) => b.id === ctx.state.at) ?? books[Math.floor(Math.random() * books.length)];
@@ -161,14 +164,15 @@ export function walk(books, ctx) {
   return h("div", { class: "walk" },
     h("div", { class: "here" }, cover(now),
       h("div", {}, h("h2", {}, now.title), h("p", {}, now.author),
-        h("p", { class: "quiet" }, [now.label || now.publisher, now.year && `${now.year}年`, now.pages && `${now.pages}ページ`, div && ndcName(div), formatName(now)].filter(Boolean).join("　")),
+        h("p", { class: "quiet" }, [now.label || now.publisher, now.year && `${now.year}年`, now.pages && `${now.pages}ページ`, div && ndcName(div), now.medium==="paper" ? formatName(now) : ownershipLabel(now)].filter(Boolean).join("　")),
         h("div", { class: "acts" }, h("button", { type: "button", class: "solid", onclick: another }, "別の本へ"), h("button", { type: "button", class: "line-btn", onclick: () => ctx.open(now) }, "この本を開く")))),
     h("div", { class: "trails" },
+      trail("同じ作品かもしれない記録", books.filter(b=>now.relatedIds?.includes(b.id))),
       trail("同じ著者", now.author ? books.filter((b) => b.author === now.author) : []),
       trail("同じマイ分類", books.filter((b) => b.tags.some((t) => now.tags.includes(t)))),
       trail("内容が近い", near(num(now), (b) => { const d = num(b) == null ? null : Math.abs(num(b) - num(now)); return d != null && d < 10 ? d : null; })),
       trail("同じころに出た", near(now.year, (b) => (b.year && Math.abs(b.year - now.year) <= 3 ? Math.abs(b.year - now.year) : null))),
-      trail("同じころ棚に入れた", [at - 1, at + 1, at - 2, at + 2, at - 3, at + 3].map((i) => order[i]).filter(Boolean))));
+      trail("同じころ棚に入れた", now.addedAt ? [at - 1, at + 1, at - 2, at + 2, at - 3, at + 3].map((i) => order[i]).filter(b=>b?.addedAt) : [])));
 }
 
 /** group・sort は、その見かたで棚分けや並びの操作が効くか */

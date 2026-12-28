@@ -60,7 +60,7 @@ function haystack(b) {
   const cls = classOf(b), div = divisionOf(b);
   return fold([
     b.title, b.titleKana, b.titleKana?.replace(/\s+/g, ""), b.author, b.publisher, b.label, b.isbn, b.year,
-    ...b.tags, b.medium === "kindle" ? "Kindle" : "紙", cls && ndcName(cls), div && ndcName(div),
+    ...b.tags, ...(b.genres??[]), ownershipLabel(b), b.asin, b.notePath, cls && ndcName(cls), div && ndcName(div),
   ].filter(Boolean).join("\n"));
 }
 
@@ -71,10 +71,16 @@ export function search(books, query) {
 }
 
 /** 絞り込みの種類。values は1冊がその項目で持つ値の一覧 */
+export const OWNERSHIP = {paper:"紙の蔵書",purchase:"Kindle 購入権",prime:"Prime 利用権",subscription:"Kindle Unlimited 利用",unknown:"Kindle 利用区分不明",record:"読書記録のみ"};
+export const ownershipLabel = (b) => OWNERSHIP[b.ownership] ?? (b.medium==="paper"?OWNERSHIP.paper:OWNERSHIP.unknown);
 export const FACETS = {
+  scope: { name:"表示対象", values:b=>[...(b.ownership!=="record"?["library"]:[]), ...(b.notePath?["notes"]:[])], label:v=>({library:"いまの本棚",notes:"gardenの読書記録"})[v] },
+  ownership: { name:"所有・利用", values:b=>[b.ownership], label:v=>OWNERSHIP[v]??v },
+  genre: { name:"Amazonのジャンル", values:b=>b.genres?.length?b.genres:["未分類"] },
   ndc:       { name: "分類",     values: (b) => [classOf(b) ?? "none", divisionOf(b)].filter(Boolean), label: (v) => (v === "none" ? "分類なし" : ndcName(v)) },
   tag:       { name: "マイ分類", values: (b) => (b.tags.length ? b.tags : ["未分類"]) },
-  medium:    { name: "形態",     values: (b) => [b.medium], label: (v) => (v === "kindle" ? "Kindle" : "紙") },
+  medium:    { name: "形態",     values: (b) => [b.medium], label: (v) => ({paper:"紙の蔵書",kindle:"Kindle",unknown:"読書メモ"})[v] ?? v },
+  related:   { name: "関連候補", values: (b) => [b.relatedIds?.length ? "yes" : "no"], label: (v) => v === "yes" ? "同じ作品の候補" : "候補なし" },
   author:    { name: "著者",     values: (b) => [b.author || "著者不明"] },
   publisher: { name: "出版社",   values: (b) => [b.publisher || "出版社不明"] },
   label:     { name: "レーベル", values: (b) => [b.label || "レーベルなし"] },
@@ -87,26 +93,28 @@ export const matches = (b, filter) => !filter || FACETS[filter.key].values(b).in
 
 export const GROUPS = {
   none:      { name: "分けない", keys: () => [""] },
+  ownership: { name:"所有・利用",keys:b=>[ownershipLabel(b)],order:Object.values(OWNERSHIP) },
+  genre: { name:"Amazonジャンル",keys:FACETS.genre.values },
   ndc:       { name: "分類",     keys: (b) => [classOf(b) ? CLASSES[classOf(b)] : "分類なし"], order: [...CLASSES, "分類なし"] },
   tag:       { name: "マイ分類", keys: FACETS.tag.values },
   author:    { name: "著者",     keys: FACETS.author.values },
   publisher: { name: "出版社",   keys: FACETS.publisher.values },
   label:     { name: "レーベル", keys: FACETS.label.values },
-  format:    { name: "判型",     keys: (b) => [formatName(b)], order: FORMATS },
-  medium:    { name: "紙とKindle", keys: (b) => [facetLabel("medium", b.medium)], order: ["紙", "Kindle"] },
+  format:    { name: "判型",     keys: (b) => [b.medium === "paper" ? formatName(b) : "電子・読書記録"], order: [...FORMATS,"電子・読書記録"] },
+  medium:    { name: "記録の種類", keys: (b) => [facetLabel("medium", b.medium)], order: ["紙の蔵書", "Kindle", "読書メモ"] },
 };
 const LAST = ["未分類", "分類なし", "著者不明", "出版社不明", "レーベルなし"];
 
 const kana = (b) => fold(b.titleKana || b.title);
 const byKana = (a, b) => kana(a).localeCompare(kana(b), "ja");
 export const SORTS = {
-  added:  { name: "入れた順",   fn: (a, b) => b.addedAt.localeCompare(a.addedAt) },
+  added:  { name: "登録・取得順",   fn: (a, b) => b.addedAt.localeCompare(a.addedAt) },
   ndc:    { name: "分類",       fn: (a, b) => (a.ndc ?? "~").localeCompare(b.ndc ?? "~") || byKana(a, b) },
   title:  { name: "書名",       fn: byKana },
   author: { name: "著者",       fn: (a, b) => (a.author || "~").localeCompare(b.author || "~", "ja") || byKana(a, b) },
   year:   { name: "刊行年",     fn: (a, b) => (a.year ?? 9999) - (b.year ?? 9999) || byKana(a, b) },
-  thick:  { name: "厚さ",       fn: (a, b) => thicknessMm(b) - thicknessMm(a) },
-  height: { name: "背の高さ",   fn: (a, b) => heightMm(b) - heightMm(a) || thicknessMm(b) - thicknessMm(a) },
+  thick:  { name: "背の厚さ（表示）",       fn: (a, b) => thicknessMm(b) - thicknessMm(a) },
+  height: { name: "背の高さ（表示）",   fn: (a, b) => heightMm(b) - heightMm(a) || thicknessMm(b) - thicknessMm(a) },
 };
 
 export function arrange(books, group, sort) {

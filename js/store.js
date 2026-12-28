@@ -1,3 +1,4 @@
+import { registerKindle } from "./register.js";
 import { fill } from "./lookup.js";
 import { GitHubError, load, save } from "./github.js";
 
@@ -23,10 +24,16 @@ const listeners = new Set();
 /** 同期の状態: off（未接続）/ ok / busy / error */
 export const sync = { state: demo || cfg ? "busy" : "off", message: "", get pending() { return ops.length; } };
 
-function apply(list, changes) {
+function apply(list, changes, strict=false) {
   const map = new Map(list.map((b) => [b.id, b]));
   for (const op of changes) {
     if (op.type === "put") map.set(op.book.id, op.book);
+    else if (op.type === "kindle") {
+      const b=op.book;
+      const same=[...map.values()].filter(x=>x.id===b.id || (x.medium==="kindle" && x.asin===b.asin));
+      if (!same.length) map.set(b.id,b);
+      else if (strict && (same.length!==1 || same[0].medium!=="kindle" || same[0].asin!==b.asin || same[0].ownership!==b.ownership)) throw new GitHubError("同じASINの利用区分が競合しています。既存の記録を上書きしません。",-1);
+    }
     else if (op.type === "del") map.delete(op.id);
     else if (op.type === "patch" && map.has(op.id)) map.set(op.id, { ...map.get(op.id), ...op.patch });
     else if (op.type === "tag" && map.has(op.id)) {
@@ -46,7 +53,7 @@ function commit(changes) {
   ops = [...ops, ...changes];
   view = null;
   // つなぐ前は送り先が無いので、変更の積み重ねを1冊1件にまとめておく
-  if (!cfg && !base.length) ops = books().map((book) => ({ type: "put", book }));
+  if (!cfg && !base.length) ops = books().map((book) => ({ type: book.medium==="kindle"&&book.asin?"kindle":"put", book }));
   const kept = write("ops", ops);
   if (kept === false) { sync.state = "error"; sync.message = "この端末に保存できませんでした。ブラウザの空き容量を確かめてください。"; }
   emit(true);
@@ -59,6 +66,16 @@ export const add = (list) => {
   commit(made.map((book) => ({ type: "put", book })));
   fillDrafts();
 };
+export function addKindle(fields) {
+  const {book}=registerKindle(books(),fields);
+  if (!demo) {
+    // Do not promise success if local persistence is unavailable.
+    const next=[...ops,{type:"kindle",book}];
+    if(!write("ops",next)) throw Error("端末に保存できませんでした。空き容量を確認してください。");
+  }
+  commit([{type:"kindle",book}]);
+  return book;
+}
 export const patch = (id, p) => commit([{ type: "patch", id, patch: p }]);
 export const setTag = (ids, tag, on) => commit(ids.map((id) => ({ type: "tag", id, tag, on })));
 /** 外した本を返す。restore に渡すと元に戻る */
@@ -67,7 +84,7 @@ export const remove = (ids) => {
   commit(ids.map((id) => ({ type: "del", id })));
   return gone;
 };
-export const restore = (list) => commit(list.map((book) => ({ type: "put", book })));
+export const restore = (list) => commit(list.map(book=>({type:book.medium==="kindle"&&book.asin?"kindle":"put",book})));
 
 /* ---- 裏での補完 ---- */
 
@@ -78,7 +95,7 @@ async function fillDrafts() {
   filling = true;
   clearTimeout(fillTimer);
   try {
-    for (let b; (b = books().find((x) => x.draft && x.isbn)); ) {
+    for (let b; (b = books().find((x) => x.medium !== "kindle" && x.draft && x.isbn)); ) {
       const data = await fill(b.isbn);
       if (data === undefined) { await new Promise((r) => setTimeout(r, 3000)); continue; }
       // まだ国会図書館に無い新刊は、いまの情報のままにする（詳細の「書誌を取り直す」でいつでも引ける）
@@ -98,11 +115,11 @@ const str = (v) => (typeof v === "string" ? v : "");
 /** 書き出したファイルや、以前の spine の控えを受け取る。形の合わない行は捨て、同じ本は足さない */
 export function importBooks(json) {
   if (!Array.isArray(json)) throw new Error("本の一覧として読めませんでした。");
-  const key = (b) => `${b.isbn || [b.title, b.publisher, b.year].join("|")}/${b.medium}`;
+  const key = (b) => b.medium==="kindle"&&b.asin ? "asin:"+b.asin : `${b.isbn || [b.title, b.publisher, b.year].join("|")}/${b.medium}`;
   const seen = new Set(books().flatMap((b) => [b.id, key(b)]));
   const fresh = [];
   for (const r of json) {
-    if (!r || typeof r !== "object" || !str(r.title)) continue;
+    if (!r || typeof r !== "object" || !str(r.title) || r.record || r.ownership==="record") continue;
     const b = {
       id: str(r.id) || crypto.randomUUID(), isbn: str(r.isbn) || undefined, title: r.title, titleKana: str(r.titleKana ?? r.title_kana) || undefined,
       author: str(r.author), publisher: str(r.publisher), label: str(r.label), year: num(r.year), pages: num(r.pages),
@@ -111,11 +128,19 @@ export function importBooks(json) {
       tags: Array.isArray(r.tags) ? [...new Set(r.tags.filter((t) => typeof t === "string" && t))] : [],
       addedAt: Number.isNaN(Date.parse(r.addedAt ?? r.added_at)) ? new Date().toISOString() : new Date(r.addedAt ?? r.added_at).toISOString(),
     };
+    if (b.medium==="kindle") {
+      if(r.asin!=null && !/^[A-Z0-9]{10}$/.test(r.asin)) continue;
+      if(r.asin) b.asin=r.asin;
+      if(["purchase","prime","subscription"].includes(r.ownership)) b.ownership=r.ownership;
+      if(["amazon","manual"].includes(r.source)) b.source=r.source;
+      if(typeof r.indexAgreement==="boolean") b.indexAgreement=r.indexAgreement;
+      for(const k of ["genres","authors"]) if(Array.isArray(r[k])) b[k]=r[k].filter(x=>typeof x==="string");
+    }
     if (seen.has(b.id) || seen.has(key(b))) continue;
     seen.add(b.id).add(key(b));
     fresh.push(b);
   }
-  if (fresh.length) restore(fresh);
+  if (fresh.length) commit(fresh.map(book=>({type:book.medium==="kindle"&&book.asin?"kindle":"put",book})));
   fillDrafts();
   return fresh.length;
 }
@@ -133,7 +158,7 @@ export async function connect(next) {
   if (read("place", null) !== place) {
     const all = books();
     base = [];
-    ops = all.map((book) => ({ type: "put", book }));
+    ops = all.map((book) => ({ type: book.medium==="kindle"&&book.asin?"kindle":"put", book }));
     view = null;
     write("base", base); write("ops", ops); write("place", place);
   }
@@ -167,7 +192,7 @@ async function run() {
       const sending = ops;
       let list = remote.books;
       if (sending.length) {
-        list = apply(remote.books, sending);
+        list = apply(remote.books, sending, true);
         try {
           await save(cfg, list, remote.sha, describe(sending));
         } catch (e) {
@@ -192,7 +217,7 @@ async function run() {
 
 /** GitHub の履歴に残る説明 */
 function describe(list) {
-  const puts = list.filter((o) => o.type === "put"), dels = list.filter((o) => o.type === "del").length;
+  const puts = list.filter((o) => o.type === "put" || o.type === "kindle"), dels = list.filter((o) => o.type === "del").length;
   const edits = new Set(list.filter((o) => o.type === "patch" || o.type === "tag").map((o) => o.id)).size;
   return [
     puts.length === 1 ? `「${puts[0].book.title}」を入れる` : puts.length && `${puts.length}冊を入れる`,

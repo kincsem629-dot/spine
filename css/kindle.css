@@ -1,0 +1,58 @@
+.summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.summary-chip{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:13px 14px;border:1px solid var(--line);border-radius:7px;background:var(--card);text-align:left;min-width:0}
+.summary-chip span{font-size:12px;color:var(--soft)}.summary-chip strong{font:600 28px/1.2 var(--mincho);font-variant-numeric:tabular-nums}
+.summary-chip small{font:400 12px/1.2 system-ui;margin-left:4px;color:var(--soft)}
+.summary-chip:hover{background:var(--hover)}
+.summary-chip[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.preview-note{color:var(--soft);font-size:12px;line-height:1.6;margin:0 0 25px}
+.kind-kindle.spine{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),light-dark(#436d63,#41685e);color:#f3f8f5}
+.kind-unknown.spine{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),#77736a;color:#f7f4ec}
+.spine .link-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border:1px solid currentColor;background:#d6b164;border-radius:50%}
+.spine.has-related{padding-top:14px}
+.record-badge{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:11px;color:var(--soft);margin-bottom:7px}
+.record-badge.kind-kindle{color:light-dark(#28584b,#a8cfc2)}
+.note-box{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+#panel .note-box h3{margin:0 0 9px}
+.note-path{overflow-wrap:anywhere;margin-top:8px}
+.detail-note{margin-top:16px}.note-link{margin:8px 0 0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.related-card{display:grid;grid-template-columns:50px minmax(0,1fr);gap:12px;align-items:center;margin-top:12px}
+.related-card .cover{width:50px;margin:0;font-size:7px}.inline-related{display:inline-block;border:1px solid var(--line);color:var(--soft);font:400 10px/1.3 system-ui;margin-left:6px;padding:2px 4px;border-radius:3px;vertical-align:middle}
+@media(max-width:760px){
+#facets{display:none}.preview-header{margin-top:calc(4px + env(safe-area-inset-top));margin-bottom:17px}
+.preview-header h1{font-size:25px}.summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.summary-chip{padding:8px 10px}.summary-chip strong{font-size:23px}.summary-chip span{font-size:11px}.preview-status{font-size:10px;padding:5px 8px}
+}
+
+/* Kindleと利用権のある本を区別。既存の背表紙表現は維持。 */
+.kind-kindle.spine.ownership-prime,.kind-kindle.spine.ownership-subscription{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),#80643c;color:#fff7e8}
+.spine.ownership-record{background:linear-gradient(90deg,#fff2,#fff0 20%,#0004),#74776c;color:#f6f4ec}
+.record-badge.ownership-prime,.record-badge.ownership-subscription{color:light-dark(#785022,#e3c28a)}
+.summary-chip{min-height:77px}
+#panel dd{overflow-wrap:anywhere}
+@media(max-width:760px){.summary-chip{min-height:64px}}
+/* 一時登録パネル */
+
+.registration{display:flex;flex-direction:column;gap:14px}
+.registration h2{margin:0!important}.registration-field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--soft)}
+.registration input:not([type=checkbox]),.registration select{width:100%;min-width:0;padding:11px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.registration-result{display:flex;flex-direction:column;gap:14px}.registration-result:empty{display:none}
+.registration-confirm{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5}.registration-confirm input{margin-top:4px;flex:none}
+.registration-error{color:light-dark(#a23b2c,#f5a393);font-size:13px}.registration-error:empty{display:none}
+
+
+/* Registration is a normal scrollable page, not a nested or resized dialog.
+   The on-screen keyboard opens only when the visitor taps an input. */
+[hidden]{display:none!important}
+body.registering{display:block}
+#registration-page{width:min(100%,560px);margin:0 auto;padding:24px 22px calc(40px + env(safe-area-inset-bottom));}
+.registration-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+#registration-page .registration h2{font:600 25px/1.4 var(--mincho)}
+#registration-page .lead{font-size:14px}
+#registration-page button{min-height:44px;white-space:normal}
+#registration-page .registration-field{font-size:14px}
+#registration-page .registration-confirm{min-height:44px;align-items:center}
+#registration-page .registration-confirm input{width:20px;height:20px;margin:0}
+.registration-success{display:block;font-size:14px;color:var(--ink);margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:6px}
+@media(max-width:760px){
+  #registration-page{padding-top:calc(18px + env(safe-area-inset-top))}
+}
