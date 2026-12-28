@@ -4,6 +4,7 @@ import { VIEWS } from "./views.js";
 import { applyTheme, openAdd, openBook, openBulk, openSettings, openGarden, readGarden, openReadingRecord } from "./panels.js";
 import { catalog } from "./catalog.js";
 import { findRegistration } from "./register.js";
+import { classificationControl } from "./classification.js";
 import * as store from "./store.js";
 
 const pref = (k, d, ok) => { const v = localStorage.getItem("spine:" + k); return v && ok[v] ? v : d; };
@@ -171,17 +172,19 @@ function openRegistration(initial="",returnBook=null){
       const title=h("input",{type:"text",value:note?.title??"",required:true,maxLength:500,placeholder:"書名"});
       const author=h("input",{type:"text",value:note?.author??"",maxLength:500,placeholder:"著者（任意）"});
       const kind=h("select",{"aria-label":"利用区分"},h("option",{value:""},"選択してください"),h("option",{value:"purchase"},"購入した"),h("option",{value:"prime"},"Prime Readingで借りた"),h("option",{value:"subscription"},"Kindle Unlimitedで借りた"));
+      const classification=classificationControl({getQuery:()=>({title:title.value,author:author.value}),demo:store.demo});
+      title.addEventListener("input",classification.reset);author.addEventListener("input",classification.reset);
       const confirmed=h("input",{type:"checkbox"});
       const error=h("p",{class:"registration-error",role:"alert"});
       const field=(label,input)=>h("label",{class:"registration-field"},h("span",{},label),input);
       message.textContent="ASIN："+match.asin;
       result.append(
         h("p",{class:"lead"},note?"gardenの読書ノートと一致しました。書誌を引き継ぎ、ノートとのリンクを保持します。":"URLから書誌は取得していません。商品ページのKindle版を確認し、書名を入力してください。"),
-        field("書名",title),field("著者",author),field("利用区分",kind),
+        field("書名",title),field("著者",author),field("利用区分",kind),classification.el,
         h("label",{class:"registration-confirm"},confirmed,"Kindle版であり、選択した利用区分が正しいことを確認した"),
         error,h("button",{class:"solid",type:"button",onclick:()=>{
           try{
-            const book=store.addKindle({asin:match.asin,title:title.value,author:author.value,ownership:kind.value,confirmed:confirmed.checked});
+            const book=store.addKindle({asin:match.asin,title:title.value,author:author.value,ownership:kind.value,confirmed:confirmed.checked,classification:classification.value()});
             state.query=q.value="";state.view="shelf";state.filter={key:"ownership",value:book.ownership};
             leaveRegistration({restoreScroll:false});
             go({view:"shelf",filter:state.filter});draw();

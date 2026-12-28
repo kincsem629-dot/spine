@@ -1,6 +1,7 @@
 import { $, h, toast } from "./dom.js";
 import { FACETS, formatName, thicknessMm, ownershipLabel } from "./book.js";
 import { divisionOf, classOf, ndcName } from "./ndc.js";
+import { classificationControl, classificationText, sourceLabel } from "./classification.js";
 import { byIsbn, byWords, fromNdl, parseIsbns } from "./lookup.js";
 import { scanner } from "./scan.js";
 import { cover } from "./views.js";
@@ -139,18 +140,27 @@ export function openBook(id, go) {
     again.disabled = false; again.textContent = "書誌を取り直す";
   } }, "書誌を取り直す");
   const current = () => store.books().find((x) => x.id === id) ?? b;
+  const classifier=b.medium==="kindle"?classificationControl({book:b,getQuery:()=>({title:b.title,author:b.author}),demo:store.demo}):null;
+  const editor=classifier&&h("details",{class:"classification-edit"},
+    h("summary",{},"分類を調べる・変更する"),classifier.el,h("button",{type:"button",class:"solid",onclick:()=>{
+      try {
+        store.setClassification(id,classifier.value());
+        toast("分類を更新しました");openBook(id,go);
+      } catch(e){toast(e.message);}
+    }},"分類を保存"));
   show(b.title, h("div", { class: "detail", "data-id": id },
     cover(b), h("h2", {}, b.title), h("p", { class: "by" }, b.author ? link("author", b.author) : "著者不明"),
     b.draft && h("p", { class: "lead" }, "分類やページ数を国会図書館で調べています。わかり次第ここに入ります。"),
-    h("dl", {}, details(b).filter(([, v]) => v).map(([k, v]) => [h("dt", {}, k), h("dd", {}, k === "出版社" ? link("publisher", v) : k === "レーベル" ? link("label", v) : v)]),
+    h("dl", {}, details(b).filter(([k, v]) => v && !(b.medium==="kindle"&&k==="分類")).map(([k, v]) => [h("dt", {}, k), h("dd", {}, k === "出版社" ? link("publisher", v) : k === "レーベル" ? link("label", v) : v)]),
+      b.medium==="kindle"&&[h("dt",{},"分類"),h("dd",{},classificationText(b),sourceLabel(b.ndcSource)&&h("small",{class:"classification-source"},sourceLabel(b.ndcSource)))],
       h("dt", {}, "形態"), h("dd", {}, b.medium==="kindle" ? ownershipLabel(b) : "紙"),
       b.asin && [h("dt",{},"ASIN"),h("dd",{},b.asin)],
       b.source==="amazon" && [h("dt",{},"出典"),h("dd",{},"Amazon取得データ（現在の利用可否は未確認）")],
       b.source==="manual" && [h("dt",{},"出典"),h("dd",{},"本人が登録")],
       b.indexAgreement===false && [h("dt",{},"確認事項"),h("dd",{},"利用権と蔵書索引の状態が不一致")],
       h("dt", {}, "マイ分類"), h("dd", {}, tagPicker((t) => current().tags.includes(t), (t, on) => store.setTag([id], t, on)))),
-    relatedGarden(b),
-    h("div", { class: "foot" }, b.isbn && again, h("button", { type: "button", class: "text", onclick: () => takeOut([id], () => panel.close()) }, "棚から外す"))));
+    editor,relatedGarden(b),
+    h("div", { class: "foot" }, b.medium==="paper" && b.isbn && again, h("button", { type: "button", class: "text", onclick: () => takeOut([id], () => panel.close()) }, "棚から外す"))));
 }
 
 /* ---- まとめて直す ---- */

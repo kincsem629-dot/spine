@@ -157,7 +157,7 @@ export function walk(books, ctx) {
       cover(b, "button", { type: "button", "aria-label": name(b), onclick: () => ctx.set({ at: b.id }, true) }))));
   };
   const near = (value, dist) => (value == null ? [] : books.filter((b) => b.id !== now.id && dist(b) != null).sort((a, b) => dist(a) - dist(b)));
-  const num = (b) => (classOf(b) ? Number.parseFloat(b.ndc) : null);
+  const num = (b) => (b.ndc?.match(/^\d{3}/) ? Number.parseFloat(b.ndc) : null);
   const order = [...books].sort((a, b) => a.addedAt.localeCompare(b.addedAt)), at = order.indexOf(now);
   const another = () => { const rest = books.filter((b) => b.id !== now.id); if (rest.length) ctx.set({ at: rest[Math.floor(Math.random() * rest.length)].id }, true); };
   const div = divisionOf(now) ?? classOf(now);
@@ -170,7 +170,11 @@ export function walk(books, ctx) {
       trail("同じ作品かもしれない記録", books.filter(b=>now.relatedIds?.includes(b.id))),
       trail("同じ著者", now.author ? books.filter((b) => b.author === now.author) : []),
       trail("同じマイ分類", books.filter((b) => b.tags.some((t) => now.tags.includes(t)))),
-      trail("内容が近い", near(num(now), (b) => { const d = num(b) == null ? null : Math.abs(num(b) - num(now)); return d != null && d < 10 ? d : null; })),
+      trail("内容が近い", near(divisionOf(now), (b) => {
+        const a=num(now), n=num(b);
+        if(a==null||n==null) return divisionOf(b)===divisionOf(now)?9.99:null;
+        const d=Math.abs(a-n);return d<10?d:null;
+      })),
       trail("同じころに出た", near(now.year, (b) => (b.year && Math.abs(b.year - now.year) <= 3 ? Math.abs(b.year - now.year) : null))),
       trail("同じころ棚に入れた", now.addedAt ? [at - 1, at + 1, at - 2, at + 2, at - 3, at + 3].map((i) => order[i]).filter(b=>b?.addedAt) : [])));
 }

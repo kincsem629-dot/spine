@@ -1,4 +1,5 @@
 import { registerKindle } from "./register.js";
+import { classificationFields } from "./classification.js";
 import { fill } from "./lookup.js";
 import { GitHubError, load, save } from "./github.js";
 
@@ -77,6 +78,15 @@ export function addKindle(fields) {
   return book;
 }
 export const patch = (id, p) => commit([{ type: "patch", id, patch: p }]);
+export function setClassification(id,value) {
+  const book=books().find(b=>b.id===id);
+  if(!book||book.medium!=="kindle") throw Error("Kindle本が見つかりません。");
+  const f=classificationFields(value);
+  // Nulls survive serialization and clear obsolete provenance on another device.
+  const change={type:"patch",id,patch:{ndc:f.ndc??null,ndcSource:f.ndcSource??null,ndcReference:f.ndcReference??null}};
+  if(!demo&&!write("ops",[...ops,change]))throw Error("端末に保存できませんでした。");
+  commit([change]);
+}
 export const setTag = (ids, tag, on) => commit(ids.map((id) => ({ type: "tag", id, tag, on })));
 /** 外した本を返す。restore に渡すと元に戻る */
 export const remove = (ids) => {
@@ -131,6 +141,10 @@ export function importBooks(json) {
     if (b.medium==="kindle") {
       if(r.asin!=null && !/^[A-Z0-9]{10}$/.test(r.asin)) continue;
       if(r.asin) b.asin=r.asin;
+      if(r.ndcSource&&r.ndc) {
+        try {Object.assign(b,classificationFields({ndc:r.ndc,ndcSource:r.ndcSource,ndcReference:r.ndcReference}));}
+        catch { /* keep original classification, omit invalid provenance */ }
+      }
       if(["purchase","prime","subscription"].includes(r.ownership)) b.ownership=r.ownership;
       if(["amazon","manual"].includes(r.source)) b.source=r.source;
       if(typeof r.indexAgreement==="boolean") b.indexAgreement=r.indexAgreement;

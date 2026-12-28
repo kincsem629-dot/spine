@@ -5,7 +5,7 @@
 .summary-chip:hover{background:var(--hover)}
 .summary-chip[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .preview-note{color:var(--soft);font-size:12px;line-height:1.6;margin:0 0 25px}
-.kind-kindle.spine{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),light-dark(#436d63,#41685e);color:#f3f8f5}
+.kind-kindle.spine{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),var(--c);color:var(--t)}
 .kind-unknown.spine{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),#77736a;color:#f7f4ec}
 .spine .link-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border:1px solid currentColor;background:#d6b164;border-radius:50%}
 .spine.has-related{padding-top:14px}
@@ -24,7 +24,7 @@
 }
 
 /* Kindleと利用権のある本を区別。既存の背表紙表現は維持。 */
-.kind-kindle.spine.ownership-prime,.kind-kindle.spine.ownership-subscription{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),#80643c;color:#fff7e8}
+.kind-kindle.spine.ownership-prime,.kind-kindle.spine.ownership-subscription{background:linear-gradient(90deg,#fff3,#fff0 18%,#0000 78%,#0004),var(--c);color:var(--t)}
 .spine.ownership-record{background:linear-gradient(90deg,#fff2,#fff0 20%,#0004),#74776c;color:#f6f4ec}
 .record-badge.ownership-prime,.record-badge.ownership-subscription{color:light-dark(#785022,#e3c28a)}
 .summary-chip{min-height:77px}
@@ -56,3 +56,17 @@ body.registering{display:block}
 @media(max-width:760px){
   #registration-page{padding-top:calc(18px + env(safe-area-inset-top))}
 }
+
+/* 媒体・利用区分の目印は背表紙の色から独立させる。色は紙と共通の分類。 */
+.spine.ownership-prime i,.spine.ownership-subscription i{background:transparent;border:1px solid currentColor;width:7px;height:7px}
+.classification-control{display:flex;flex-direction:column;gap:9px;padding:13px;border:1px solid var(--line);border-radius:6px}
+.classification-control h3{margin:0!important;font-size:15px}
+.classification-control p{margin:0}
+.classification-value small,.classification-source{display:block;color:var(--soft);font-size:12px}
+.classification-value a{font-size:12px}
+.classification-control select{width:100%;min-height:44px;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px}
+.classification-results{display:flex;flex-direction:column;gap:6px}.classification-results:empty{display:none}
+.classification-result{display:flex;flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:4px}
+.classification-result span{font-size:12px;color:var(--soft)}
+.classification-edit{margin:16px 0}.classification-edit summary{cursor:pointer;padding:10px 0;color:var(--ink)}
+.classification-edit>.solid{margin-top:9px}

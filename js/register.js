@@ -1,3 +1,4 @@
+import { classificationFields } from "./classification.js";
 // Isolated registration trial: no storage, fetch, or mutation of the input catalog.
 const ASIN = /^[A-Z0-9]{10}$/;
 const OWNERSHIP = new Set(["purchase", "prime", "subscription"]);
@@ -30,7 +31,7 @@ export function registerKindle(books, fields, now = new Date()) {
   if (!title || title.length > 500 || author.length > 500) throw Error("書名を入力してください（書名・著者は各500文字まで）。");
   const book = {id:"kindle-"+asin, asin, medium:"kindle", tags:[], genres:[], publisher:"",label:"",
     title, author, authors: author ? [author] : [],
-    ownership:fields.ownership, source:"manual", addedAt:now.toISOString()};
+    ownership:fields.ownership, source:"manual", addedAt:now.toISOString(), ...classificationFields(fields.classification)};
   if (books.some(b => b.id === book.id)) throw Error("登録IDが重複しています。");
   const next = existing ? books.map(b => b === existing ? book : b) : [...books,book];
   return {books:next, book};

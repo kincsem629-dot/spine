@@ -77,6 +77,28 @@ export async function byWords(words) {
 }
 const plain = (s) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 
+/** Kindleの分類だけを探す。書誌候補と分類番号を返し、紙のISBN・寸法等は返さない。 */
+export async function classificationCandidates(title, author="") {
+  // Kindleのレーベルや販促用末尾の表記は検索から外す。元データは変更しない。
+  const query=String(title).normalize("NFKC").trim().replace(/\s*\([^()]*?(?:文庫|新書|単行本|e-book|読者特典)[^()]*?\)\s*$/i,"");
+  if(!query) return [];
+  const items=await ndl({title:query,mediatype:"books",cnt:"30"});
+  const out=[],seen=new Set();
+  const folded=s=>String(s??"").normalize("NFKC").replace(/[\s・,、]/g,"").toLowerCase();
+  for(const it of items){
+    const b=merge([it]);
+    if(!b.title||!/^(?:\d{2}|\d{3}(?:\.\d{1,7})?)$/.test(b.ndc??""))continue;
+    const key=[b.title,b.author,b.ndc].join("|");
+    if(seen.has(key))continue;
+    seen.add(key);
+    let reference;
+    try{const u=new URL(text(it,"link"));if(u.protocol==="https:"&&u.hostname==="ndlsearch.ndl.go.jp")reference=u.href;}catch{}
+    out.push({title:b.title,author:b.author,publisher:b.publisher,year:b.year,ndc:b.ndc,reference});
+  }
+  const rank=b=>(folded(b.title)===folded(query)?10:folded(b.title).includes(folded(query))?5:0)+(b.author&&folded(author).includes(folded(b.author))?3:0);
+  return out.sort((a,b)=>rank(b)-rank(a)).slice(0,12);
+}
+
 /* ---- 書誌の読み取り ---- */
 
 const all = (it, tag) => [...it.getElementsByTagName(tag)];
